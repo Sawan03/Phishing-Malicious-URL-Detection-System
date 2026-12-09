@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Locally downloaded raw data
+data/raw/*.csv
+
+# Generated analysis outputs
+ml/reports/figures/*.png
+
+# Locally trained models and metrics
+ml/artifacts/
+
