@@ -1,83 +1,123 @@
 # PhishGuard AI
 
-PhishGuard AI is a phased machine-learning project for exploring phishing and
-malicious URL detection. **Phase 1 covers data collection and exploratory data
-analysis only.** It does not train a model or implement the planned FastAPI,
-React.js, or PostgreSQL components.
+**PhishGuard AI** is an offline, URL-only machine-learning system and interactive Streamlit web application for detecting phishing and malicious URLs. Built on the [UCI PhiUSIIL Phishing URL Dataset (ID 967)](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset) (`235,795` records), it combines exploratory data analysis (EDA), lexical/structural URL feature extraction, a custom NumPy logistic-regression classifier, and a local UI—without ever visiting, resolving, or fetching submitted URLs.
 
-## Phase 1 setup
+---
 
-Use Python 3.11 and install the Phase 1 dependencies:
+## Key Features
 
-```powershell
-python -m pip install -r ml/requirements.txt
-```
+- **Strict Offline Analysis:** Parses URL text locally (`urllib.parse.urlsplit` and `ipaddress`). No DNS lookup, HTTP request, redirect follow, or page execution ever occurs.
+- **22 URL-Only Features (`ml/src/url_features.py`):** Extracts length, host/subdomain structure, HTTPS/IP/punycode indicators, character counts and ratios, symbol counts, query parameter counts, and fragment presence.
+- **Leakage-Free Grouped Split (`ml/src/modeling.py`):** Splits `80%` train / `20%` held-out test grouped by normalized URL (`url.strip().casefold()`) so repeated URLs never appear in both sets.
+- **Automatic Artifact Caching:** Saves trained weights, scaling parameters, held-out metrics, and dataset file signature to `ml/artifacts/url_model.json`, automatically retraining if the dataset changes.
+- **Interactive Streamlit UI (`ml/app.py`):** Displays held-out evaluation KPIs, confusion matrix, ROC-AUC, and real-time URL phishing probability estimates.
+- **Full EDA Pipeline:** Includes Jupyter notebooks (`01`–`03`), visualization scripts, and a generated Markdown report (`ml/reports/phase_1_eda_report.md`).
 
-The loader downloads UCI dataset 967 through `ucimlrepo` if no local CSV path is
-provided. To use a manual download instead, place the CSV in `data/raw/` as
-`PhiUSIIL_Phishing_URL_Dataset.csv`; the notebooks will use that local copy
-when it exists. Raw CSV files are ignored by Git and are never edited by the
-loader.
+---
 
-## Run the notebooks
+## Held-Out Model Performance
 
-From the project root:
+Evaluated on `47,158` held-out test URLs (`188,637` training rows; threshold `0.5`):
 
-```powershell
-python -m notebook ml/notebooks/01_data_collection.ipynb
-```
+| Metric | Score |
+| --- | --- |
+| **Accuracy** | `94.3%` |
+| **Phishing Precision** | `98.0%` |
+| **Phishing Recall** | `88.5%` |
+| **Phishing F1** | `93.0%` |
+| **ROC-AUC** | `0.989` |
 
-Run the notebooks in order:
+**Confusion Matrix (Held-Out Test Set):**
 
-1. `ml/notebooks/01_data_collection.ipynb` — fetch/load the dataset, inspect
-   features and target separately, and save a write-once raw CSV copy.
-2. `ml/notebooks/02_data_understanding.ipynb` — inspect dimensions, schema,
-   missing values, duplicates, descriptive statistics, and class distribution.
-3. `ml/notebooks/03_exploratory_data_analysis.ipynb` — generate figures and the
-   Markdown report.
+| Actual \ Predicted | Phishing | Legitimate |
+| --- | --- | --- |
+| **Phishing** | `17,844` | `2,315` |
+| **Legitimate** | `360` | `26,639` |
 
-Notebook imports resolve from the `ml/` project directory. When launching
-Jupyter from another directory, open the notebook and use its working directory
-as `ml/`.
+---
 
-## Phase 1 outputs
+## Quick Start
 
-- Reusable modules: `ml/src/`
-- EDA figures: `ml/reports/figures/`
-- EDA report: `ml/reports/phase_1_eda_report.md`
-- Optional local raw CSV: `data/raw/PhiUSIIL_Phishing_URL_Dataset.csv`
-
-The source dataset documents `label=1` as legitimate and `label=0` as phishing.
-The loader preserves the numeric target and adds readable labels only as a
-separate analysis column. See [the data dictionary](docs/data_dictionary.md)
-and [project architecture](docs/project_architecture.md) for feature and
-prediction-time cautions.
-
-## Phase 2: train and try the URL-only model
-
-Phase 2 trains a baseline classifier from URL-string features and provides a
-local Streamlit interface for held-out metrics and URL-text predictions. It
-does not visit, resolve, or fetch submitted URLs. Predictions are estimates,
-not a guarantee that a URL is safe or malicious.
-
-From the project root in PowerShell:
+### 1. Install Dependencies (Python 3.11+)
 
 ```powershell
-Set-Location D:\ML_Project
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r ml\requirements.txt
-Set-Location D:\ML_Project\ml
+```
+
+### 2. Provide the Dataset
+
+Raw CSV files are excluded from Git (`.gitignore`). Place `PhiUSIIL_Phishing_URL_Dataset.csv` in `data/raw/` before training or launching the app, or fetch it from UCI dataset `967` using `ml/notebooks/01_data_collection.ipynb` (which uses `ucimlrepo`).
+
+> Source target mapping: `label=1` = Legitimate (`134,850` rows, `57.19%`), `label=0` = Phishing (`100,945` rows, `42.81%`).
+
+### 3. Train & Evaluate the Model (Optional)
+
+```powershell
+Set-Location ml
+& ..\.venv\Scripts\python.exe -m src.modeling
+```
+
+This writes `ml/artifacts/url_model.json` and prints dataset counts and held-out metrics. (`app.py` also trains automatically on startup if no up-to-date artifact exists.)
+
+### 4. Launch the Streamlit UI
+
+```powershell
+Set-Location ml
 & ..\.venv\Scripts\python.exe -m streamlit run app.py --server.headless true --server.port 8501
 ```
 
-The training command creates `ml/artifacts/url_model.json`; the app
-automatically trains a new model if the dataset has changed or no current
-artifact exists. Open `http://127.0.0.1:8501` in your browser after the server
-starts. The command uses the project's virtual environment directly and does
-not require PowerShell script activation.
-Model artifacts are local and ignored by Git. The app displays metrics from a
-grouped held-out test split and lets you enter a URL to see the model's
-estimated class and probabilities.
+Open `http://127.0.0.1:8501` in your browser. If a URL is entered without a scheme (e.g., `example.com/login`), the parser assumes `https://`; enter `http://` explicitly when needed.
 
-If Windows Application Control blocks Streamlit or Python execution, ask your
-administrator to approve the tool; do not bypass the policy.
+### 5. Run Unit Tests
 
+```powershell
+Set-Location ml
+& ..\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+---
+
+## Exploratory Data Analysis (Notebooks)
+
+Run the notebooks in order from the `ml/` working directory:
+
+1. `ml/notebooks/01_data_collection.ipynb` — fetch/load the UCI PhiUSIIL dataset and save a write-once raw CSV snapshot.
+2. `ml/notebooks/02_data_understanding.ipynb` — inspect dimensions, schema, missing values, duplicates, and class balance.
+3. `ml/notebooks/03_exploratory_data_analysis.ipynb` — generate EDA figures in `ml/reports/figures/` and `ml/reports/phase_1_eda_report.md`.
+
+---
+
+## Project Structure
+
+```text
+Phishing-Malicious-URL-Detection-System/
+├── data/
+│   ├── raw/                     # Place PhiUSIIL_Phishing_URL_Dataset.csv here (gitignored)
+│   └── processed/
+├── docs/
+│   ├── data_dictionary.md       # Feature availability & leakage safeguards
+│   └── project_architecture.md  # Data flow & design boundaries
+└── ml/
+    ├── app.py                   # Streamlit web interface
+    ├── requirements.txt
+    ├── artifacts/               # Saved url_model.json (gitignored)
+    ├── notebooks/               # EDA notebooks (01–03)
+    ├── reports/                 # EDA report & generated figures
+    ├── src/
+    │   ├── data_loader.py       # UCI / local CSV loader
+    │   ├── preprocessing.py     # Non-destructive inspection helpers
+    │   ├── visualization.py     # EDA chart generation
+    │   ├── eda_report.py        # Markdown EDA report builder
+    │   ├── url_features.py      # 22 offline URL-string features
+    │   └── modeling.py          # Grouped split, NumPy logistic regression & inference
+    └── tests/                   # Unit tests for feature extraction & modeling
+```
+
+---
+
+## Documentation & Limitations
+
+- See [docs/data_dictionary.md](docs/data_dictionary.md) and [docs/project_architecture.md](docs/project_architecture.md) for feature provenance and leakage boundaries.
+- **Baseline limitations:** Model predictions are probability estimates derived solely from URL text patterns in the PhiUSIIL dataset (for example, HTTPS prevalence is `100.0%` among legitimate URLs vs. `49.22%` among phishing URLs in the dataset) and are not a security guarantee.
+- If Windows Application Control blocks Streamlit or Python execution, request administrator approval rather than bypassing policy.
